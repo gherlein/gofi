@@ -63,9 +63,8 @@ make examples       # build the example programs into ./bin/examples
 
 `make install` puts `gofi` on your `PATH` (override the destination with `make install INSTALL_DIR=/somewhere/else`).
 
-**Install with Homebrew.** Releases are published to a Homebrew tap. The
-`brew trust` step is required because Homebrew refuses to load formulae from a
-tap you have not trusted:
+**Install with Homebrew.** Trust the tap first — Homebrew refuses to load
+formulae from an untrusted third-party tap — then install:
 
 ```bash
 brew tap gherlein/tap
