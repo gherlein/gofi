@@ -21,8 +21,10 @@ type User struct {
 	// User group
 	UsergroupID     string  `json:"usergroup_id,omitempty"`
 
-	// Device fingerprinting override
-	DeviceIDOverride int    `json:"dev_id_override,omitempty"`
+	// Device fingerprinting override. The controller returns this as a string
+	// on some consoles and a number on others, so it is decoded loosely like
+	// the matching field on Client; nothing here reads the value.
+	DeviceIDOverride interface{} `json:"dev_id_override,omitempty"`
 
 	// Blocking
 	Blocked         bool    `json:"blocked,omitempty"`

@@ -65,7 +65,7 @@ func (s *Server) handleListUsers(w http.ResponseWriter, r *http.Request, site st
 
 	data := make([]interface{}, len(users))
 	for i, user := range users {
-		data[i] = *user
+		data[i] = userAsHardwareResponse(user)
 	}
 
 	writeAPIResponse(w, data)
@@ -79,7 +79,40 @@ func (s *Server) handleGetUser(w http.ResponseWriter, r *http.Request, site, id 
 		return
 	}
 
-	writeAPIResponse(w, []interface{}{*user})
+	writeAPIResponse(w, []interface{}{userAsHardwareResponse(user)})
+}
+
+// userAsHardwareResponse renders a user the way a UDM Pro does on the wire,
+// where dev_id_override comes back as a string rather than the number its name
+// suggests (CLAUDE.md, Controller API Quirks). Reproducing it here keeps a field
+// typed as a plain int from passing against the mock yet failing on hardware.
+func userAsHardwareResponse(user *types.User) json.RawMessage {
+	raw, err := json.Marshal(user)
+	if err != nil {
+		panic(err)
+	}
+
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &fields); err != nil {
+		panic(err)
+	}
+
+	if value, ok := fields["dev_id_override"]; ok {
+		var number json.Number
+		if err := json.Unmarshal(value, &number); err == nil {
+			stringified, err := json.Marshal(number.String())
+			if err != nil {
+				panic(err)
+			}
+			fields["dev_id_override"] = stringified
+		}
+	}
+
+	out, err := json.Marshal(fields)
+	if err != nil {
+		panic(err)
+	}
+	return out
 }
 
 // handleCreateUser creates a new user.

@@ -49,6 +49,36 @@ func TestUserService_List(t *testing.T) {
 	}
 }
 
+// A UDM Pro returns dev_id_override as a string, not the number its name
+// suggests (CLAUDE.md, Controller API Quirks). The mock reproduces that, so a
+// List must still decode; this guards against the field being retyped to a
+// plain int, which fails with "cannot unmarshal string ... into int".
+func TestUserService_List_decodesStringDevIDOverride(t *testing.T) {
+	server := mock.NewServer(mock.WithoutAuth(), mock.WithoutCSRF())
+	defer server.Close()
+
+	server.State().AddKnownClient(&types.User{
+		ID:               "user1",
+		MAC:              "aa:bb:cc:dd:ee:f1",
+		Name:             "Test User",
+		DeviceIDOverride: 5,
+	})
+
+	trans, _ := newTestUserTransport(server.URL())
+	svc := NewUserService(trans)
+
+	users, err := svc.List(context.Background(), "default")
+	if err != nil {
+		t.Fatalf("List failed on string dev_id_override: %v", err)
+	}
+	if len(users) != 1 {
+		t.Fatalf("Expected 1 user, got %d", len(users))
+	}
+	if got := users[0].DeviceIDOverride; got != "5" {
+		t.Errorf("Expected dev_id_override decoded as string \"5\", got %#v", got)
+	}
+}
+
 func TestUserService_GetByMAC(t *testing.T) {
 	server := mock.NewServer(mock.WithoutAuth(), mock.WithoutCSRF())
 	defer server.Close()
