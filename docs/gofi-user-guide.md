@@ -332,8 +332,10 @@ offers two ways to get it, following the Skill Self-Installation Specification. 
 are the two top-level verbs outside the `<area> <action>` grammar, because that
 specification fixes their spelling for every conforming tool.
 
-`gofi install-skill` writes it to `$XDG_DATA_HOME/skills/gofi-cli/` (default
-`~/.local/share/skills/gofi-cli/`), for agents that read a skills store from disk.
+`gofi install-skill` writes it to `<store>/gofi-cli/`, for agents that read a skills
+store from disk. The store is `$SM_DEFAULT_STORE_DIR` when set (a leading `~/` expands
+to `$HOME`; an empty or relative value is an error, with no fallback), else
+`$XDG_DATA_HOME/skills/`, else `~/.local/share/skills/`.
 `gofi print-skill` writes the same `SKILL.md` -- exact bytes, nothing else -- straight
 to stdout, with no store and nothing left on disk, for reading the skill into context
 once without installing it.

@@ -103,3 +103,6 @@ go.work.sum
 
 # GoReleaser build output
 /dist/
+
+# Debian packages downloaded into the checkout
+*.deb

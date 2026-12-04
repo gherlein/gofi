@@ -1,5 +1,5 @@
 // Package installskill writes gofi's embedded agent skill into the user's
-// skills store, per the Skill Self-Installation Specification v0.3 (the SKILL
+// skills store, per the Skill Self-Installation Specification v0.6 (the SKILL
 // area of REQUIREMENTS.md). It touches only the local filesystem.
 package installskill
 
@@ -36,10 +36,18 @@ const (
 	Unchanged
 )
 
-// StorePath resolves the skills store: $XDG_DATA_HOME/skills, falling back to
-// $HOME/.local/share/skills when XDG_DATA_HOME is unset, empty, or relative
-// (C-SKILL-003).
+// storeDirVariable names the environment variable that overrides the default
+// skills store (Skills Directory Specification v0.3).
+const storeDirVariable = "SM_DEFAULT_STORE_DIR"
+
+// StorePath resolves the skills store (C-SKILL-003): $SM_DEFAULT_STORE_DIR when
+// set, else $XDG_DATA_HOME/skills, else $HOME/.local/share/skills. An invalid
+// SM_DEFAULT_STORE_DIR is an error, never a fallback, so a mistyped override
+// cannot silently install into a store the user did not choose.
 func StorePath() (string, error) {
+	if storeDir, set := os.LookupEnv(storeDirVariable); set {
+		return explicitStorePath(storeDir)
+	}
 	if base := os.Getenv("XDG_DATA_HOME"); base != "" && filepath.IsAbs(base) {
 		return filepath.Join(base, "skills"), nil
 	}
@@ -48,6 +56,26 @@ func StorePath() (string, error) {
 		return "", errors.New("cannot resolve the skills store: XDG_DATA_HOME and HOME are both unset or relative")
 	}
 	return filepath.Join(home, ".local", "share", "skills"), nil
+}
+
+// explicitStorePath validates an SM_DEFAULT_STORE_DIR value. Only a leading
+// "~/" or a bare "~" is expanded; "~user" and $VARs are left literal, and so
+// end up relative and rejected.
+func explicitStorePath(storeDir string) (string, error) {
+	if storeDir == "" {
+		return "", fmt.Errorf("%s is set but empty; unset it or give an absolute path", storeDirVariable)
+	}
+	if storeDir == "~" || strings.HasPrefix(storeDir, "~/") {
+		home := os.Getenv("HOME")
+		if home == "" || !filepath.IsAbs(home) {
+			return "", fmt.Errorf("%s=%q starts with ~ but HOME is unset or relative", storeDirVariable, storeDir)
+		}
+		storeDir = home + strings.TrimPrefix(storeDir, "~")
+	}
+	if !filepath.IsAbs(storeDir) {
+		return "", fmt.Errorf("%s=%q is not an absolute path", storeDirVariable, storeDir)
+	}
+	return filepath.Clean(storeDir), nil
 }
 
 // Install writes skill (rooted at the skill directory) into store as the

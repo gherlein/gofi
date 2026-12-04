@@ -17,9 +17,11 @@ func newInstallSkillCommand() *cobra.Command {
 		Short: "Install the agent skill that teaches gofi into the skills store",
 		Long: `Install the agent skill that teaches an AI agent to use gofi.
 
-The skill is embedded in this binary and written to $XDG_DATA_HOME/skills/` + skill.Name + `
-(default ~/.local/share/skills/` + skill.Name + `), per the Skill Self-Installation
-Specification. Nothing else in the store is touched. Agents that read only their own
+The skill is embedded in this binary and written to <store>/` + skill.Name + `, per the
+Skill Self-Installation Specification. The store is $SM_DEFAULT_STORE_DIR when set
+(a leading ~/ expands to $HOME; empty or relative is an error, with no fallback),
+else $XDG_DATA_HOME/skills, else ~/.local/share/skills. Nothing else in the store
+is touched. Agents that read only their own
 skills directory see it after a mirror step such as ` + "`sm sync`" + `.
 
 Needs no config file, credentials, or controller.
@@ -29,7 +31,8 @@ copy is a successful no-op. Never prompts.
 
 Exit codes:
   0  installed, replaced, or already up to date
-  1  failure: store not writable, I/O error, or store location unresolvable
+  1  failure: store not writable, I/O error, invalid SM_DEFAULT_STORE_DIR, or
+     store location unresolvable
   2  usage error
   3  refused: a different copy is installed and --force was not given`,
 		Args: wrapArgsError(cobra.NoArgs),

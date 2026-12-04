@@ -44,28 +44,67 @@ func assertNoLeftovers(t *testing.T, store string) {
 	}
 }
 
+// C-SKILL-003: SM_DEFAULT_STORE_DIR wins when set, with no fallback when it is
+// invalid; otherwise XDG_DATA_HOME, then HOME.
 func TestStorePath(t *testing.T) {
 	cases := []struct {
-		name, xdg, home, want string
-		wantErr               bool
+		name          string
+		storeDirSet   bool
+		storeDir      string
+		xdg, home     string
+		want          string
+		wantErrorText string
 	}{
-		{"xdg set", "/data", "/home/u", "/data/skills", false},
-		{"xdg unset", "", "/home/u", "/home/u/.local/share/skills", false},
-		{"xdg relative", "rel/data", "/home/u", "/home/u/.local/share/skills", false},
-		{"nothing usable", "", "", "", true},
+		{name: "xdg set", xdg: "/data", home: "/home/u", want: "/data/skills"},
+		{name: "xdg unset", home: "/home/u", want: "/home/u/.local/share/skills"},
+		{name: "xdg relative", xdg: "rel/data", home: "/home/u", want: "/home/u/.local/share/skills"},
+		{name: "nothing usable", wantErrorText: "XDG_DATA_HOME and HOME"},
+		{name: "store dir absolute", storeDirSet: true, storeDir: "/team/skills", xdg: "/data", home: "/home/u", want: "/team/skills"},
+		{name: "store dir tilde slash", storeDirSet: true, storeDir: "~/team", xdg: "/data", home: "/home/u", want: "/home/u/team"},
+		{name: "store dir bare tilde", storeDirSet: true, storeDir: "~", xdg: "/data", home: "/home/u", want: "/home/u"},
+		{name: "store dir cleaned", storeDirSet: true, storeDir: "/team//skills/", home: "/home/u", want: "/team/skills"},
+		{name: "store dir empty", storeDirSet: true, storeDir: "", xdg: "/data", home: "/home/u", wantErrorText: storeDirVariable},
+		{name: "store dir relative", storeDirSet: true, storeDir: "rel/skills", xdg: "/data", home: "/home/u", wantErrorText: storeDirVariable},
+		{name: "store dir tilde user not expanded", storeDirSet: true, storeDir: "~other/skills", home: "/home/u", wantErrorText: storeDirVariable},
+		{name: "store dir tilde without home", storeDirSet: true, storeDir: "~/team", wantErrorText: storeDirVariable},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Setenv("XDG_DATA_HOME", tc.xdg)
 			t.Setenv("HOME", tc.home)
+			if tc.storeDirSet {
+				t.Setenv(storeDirVariable, tc.storeDir)
+			} else {
+				clearVariable(t, storeDirVariable)
+			}
 			got, err := StorePath()
-			if (err != nil) != tc.wantErr {
-				t.Fatalf("StorePath() error = %v, wantErr %v", err, tc.wantErr)
+			if tc.wantErrorText != "" {
+				if err == nil {
+					t.Fatalf("StorePath() = %q, want an error naming %q", got, tc.wantErrorText)
+				}
+				if !strings.Contains(err.Error(), tc.wantErrorText) {
+					t.Errorf("StorePath() error %q does not name %q", err, tc.wantErrorText)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("StorePath() error = %v", err)
 			}
 			if got != tc.want {
 				t.Errorf("StorePath() = %q, want %q", got, tc.want)
 			}
 		})
+	}
+}
+
+// clearVariable unsets key for the duration of the test and restores its
+// previous value afterwards; t.Setenv can only set, never unset.
+func clearVariable(t *testing.T, key string) {
+	t.Helper()
+	// Registers t.Setenv's restore-on-cleanup before the unset below.
+	t.Setenv(key, "")
+	if err := os.Unsetenv(key); err != nil {
+		t.Fatal(err)
 	}
 }
 

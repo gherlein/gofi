@@ -7,6 +7,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+## [0.3.0] - 2026-12-04
+
+### Added
+- `gofi --version` (and `-v`) prints the bare release version, `X.Y.Z`. The version
+  lives in `version/VERSION` and is embedded in the binary, so release builds,
+  `make build`, and `go install …@vX.Y.Z` all report the same value.
+- `.deb` packages for Linux amd64 and arm64 on every release, installing `gofi` into
+  `/usr/bin`. The README gives the one-step `apt install` lines and how to build the
+  package yourself with `make deb`.
+- `gofi install-skill` honors `SM_DEFAULT_STORE_DIR` (Skill Self-Installation
+  Specification v0.6): when it is set, the skill installs there instead of under
+  `XDG_DATA_HOME`, with a leading `~/` expanded. An empty or relative value is an
+  error (exit 1) naming the variable, with no fallback.
+- Makefile `deps` target, which installs golangci-lint if missing; `make lint` runs
+  it first. `prereqs`, `snapshot`, `deb`, and `release` targets wrap GoReleaser,
+  pinned to v2.18.3.
+
+### Fixed
+- Known-client records (`users`) whose `dev_id_override` the controller returns as a
+  string no longer fail to decode. The mock server now returns that field as a
+  string, as a UDM Pro does, so the mismatch can't come back unnoticed.
+
 ## [0.2.0] - 2026-10-21
 
 ### Changed

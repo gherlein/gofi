@@ -53,18 +53,56 @@ export UNIFI_CONSOLE_ID=...
 That's it — every request now goes to `https://api.ui.com`, which forwards it to your
 console. No direct network route to the UDM is required.
 
-## Step 2 — Build and install the programs
+## Step 2 — Install gofi
+
+`gofi` is one static binary. Releases are built for Linux and macOS on amd64 and
+arm64; only Linux/amd64 has been run and tested so far, and the macOS binaries are
+built but untested. Every method below installs the same thing, and
+`gofi --version` shows which version you have.
+
+### Debian and Ubuntu: install or upgrade in one step
 
 ```bash
-make install        # build the utilities and install them to ~/bin
-make utilities      # or just build them into ./bin
-make examples       # build the example programs into ./bin/examples
+arch=$(dpkg --print-architecture)   # amd64 or arm64
+ver=$(curl -fsSLI -o /dev/null -w '%{url_effective}' https://github.com/gherlein/gofi/releases/latest | sed 's|.*/v||')
+cd /tmp &&
+  curl -fLO https://github.com/gherlein/gofi/releases/download/v${ver}/gofi_${ver}_linux_${arch}.deb &&
+  sudo apt install ./gofi_${ver}_linux_${arch}.deb
 ```
 
-`make install` puts `gofi` on your `PATH` (override the destination with `make install INSTALL_DIR=/somewhere/else`).
+The `&&` stops at a failed download, so apt never runs against a file that isn't
+there.
 
-**Install with Homebrew.** Trust the tap first — Homebrew refuses to load
-formulae from an untrusted third-party tap — then install:
+This installs the newest release's `gofi` package: `gofi` into `/usr/bin`, and this
+README and the license into `/usr/share/doc/gofi/`. There is no apt repository
+yet, so run the same lines again to upgrade. `sudo apt remove gofi` removes it.
+The `./` in `apt install ./gofi_...deb` matters: without it apt looks for a package
+by that name in its repositories instead of reading the file. Downloading into
+`/tmp` avoids apt's harmless `Download is performed unsandboxed as root` notice,
+which it prints when the file sits in a home directory its `_apt` user can't read.
+`.deb` packages start with release 0.3.0; earlier releases have none.
+
+### Debian and Ubuntu: build the .deb yourself
+
+From a checkout, `make deb` builds the same packages a release publishes, for amd64
+and arm64, into `dist/`. It installs GoReleaser first if it's missing. Then
+install the one for this machine:
+
+```bash
+make deb
+sudo apt install ./dist/gofi_*_linux_$(dpkg --print-architecture).deb
+```
+
+A package built this way is versioned `X.Y.Z~SNAPSHOT-<commit>` (from
+`version/VERSION` and the current commit). The `~` makes it sort *below* the
+released `X.Y.Z`, so the real release always upgrades over it. Installing it over
+a released package of the same or a newer version is a downgrade, which apt asks
+you to confirm.
+
+### Homebrew
+
+Trust the tap first, because Homebrew refuses to load formulae from an untrusted
+third-party tap. Then install:
 
 ```bash
 brew tap gherlein/tap
@@ -72,24 +110,37 @@ brew trust gherlein/tap
 brew install gofi
 ```
 
-The formula lists Linux and macOS binaries for amd64 and arm64; only Linux/amd64
-has actually been run and tested so far.
+`brew upgrade gofi` picks up new releases. Prebuilt `.tar.gz` archives are also on
+the [Releases](https://github.com/gherlein/gofi/releases) page.
 
-**Quick install for Go users.** To install just the binary, with no checkout,
-run:
+### Go, if you already work in Go
 
 ```bash
 go install github.com/gherlein/gofi/utilities/gofi@latest
 ```
 
 It lands in your Go binary directory (`$GOBIN`, or `~/go/bin` by default; put
-that on your `PATH`).
+that on your `PATH`). Running it again upgrades.
+
+### From a checkout
+
+```bash
+make install        # build the utilities and install them to ~/bin
+make utilities      # or just build them into ./bin
+make examples       # build the example programs into ./bin/examples
+```
+
+`make install` puts `gofi` on your `PATH` (override the destination with
+`make install INSTALL_DIR=/somewhere/else`).
+
+If more than one copy is installed (apt, brew, `~/go/bin`, `~/bin`), check which
+one runs with `type -a gofi`.
 
 ## Step 3 — Install the agent skill (optional)
 
 `gofi` carries a skill that teaches an AI coding agent to drive it safely. One command
 installs it into the shared skills store, `~/.local/share/skills/gofi-cli/` (or
-`$XDG_DATA_HOME/skills/`):
+`$XDG_DATA_HOME/skills/`, or `$SM_DEFAULT_STORE_DIR` when that is set):
 
 ```bash
 gofi install-skill   # -f/--force replaces a copy you've edited
@@ -282,7 +333,40 @@ make examples      # Build all examples to bin/examples/
 make utilities     # Build all utilities to bin/
 make install       # Install utilities to ~/bin
 make all           # Run lint, test, and build
+make deps          # Install missing developer tools (golangci-lint)
 ```
+
+### Releasing
+
+Releases are built by [GoReleaser](https://goreleaser.com) from `.goreleaser.yaml`:
+static binaries, one `.tar.gz` per platform, `.deb` packages for Linux amd64 and
+arm64, checksums, and the Homebrew formula pushed to
+[gherlein/homebrew-tap](https://github.com/gherlein/homebrew-tap).
+`version/VERSION` is the single source of truth for the version: it is embedded in
+the binary (`gofi --version`).
+
+```bash
+make prereqs      # installs goreleaser if missing
+make snapshot     # builds everything into dist/ and publishes nothing
+```
+
+To release, set `version/VERSION` to the new `X.Y.Z`, commit and push, then tag
+that commit with the same version and run the release:
+
+```bash
+git tag -a vX.Y.Z -m "gofi X.Y.Z"
+git push origin vX.Y.Z
+make release
+```
+
+`make release` refuses to run unless HEAD carries the `v` tag matching
+`version/VERSION`. It uses `GITHUB_TOKEN` if set, otherwise `gh auth token`, so a
+logged-in `gh` is enough (`HOMEBREW_TAP_TOKEN`, if set, is used for the tap push
+only). `gh auth token` itself returns `GH_TOKEN` or `GITHUB_TOKEN` when either is
+set in the shell, so a stale one there gives `401 Bad credentials`: unset it and
+run again. If the GitHub release is created but the formula push fails, do not
+run the release again; open a pull request to the tap with
+`dist/homebrew/Formula/gofi.rb` instead.
 
 ## Requirements
 

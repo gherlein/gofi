@@ -1,4 +1,4 @@
-.PHONY: all build test lint clean coverage examples examples-clean examples-test utilities utilities-clean install mac-ping help
+.PHONY: all build test lint deps prereqs snapshot deb release clean coverage examples examples-clean examples-test utilities utilities-clean install mac-ping help
 
 # All examples
 EXAMPLES := basic crud errors concurrent websocket list fixedips addfixedip delfixedip switches
@@ -9,6 +9,21 @@ UTILITIES := gofi
 # Install destination. Defaults to the user's ~/bin so no sudo is needed.
 # Override with: make install INSTALL_DIR=/somewhere/else
 INSTALL_DIR ?= $(HOME)/bin
+
+# Developer tools are installed with `go install` so they are built by the same
+# Go toolchain as this module; golangci-lint refuses to analyze code newer than
+# the Go it was built with, which is why distro packages do not work.
+GO_TOOLS_DIR := $(or $(shell go env GOBIN),$(shell go env GOPATH)/bin)
+GOLANGCI_LINT_PACKAGE := github.com/golangci/golangci-lint/v2/cmd/golangci-lint@latest
+# Prefer a golangci-lint already on PATH; otherwise use (and install into) the Go bin dir.
+GOLANGCI_LINT := $(or $(shell command -v golangci-lint 2>/dev/null),$(GO_TOOLS_DIR)/golangci-lint)
+
+GOCMD ?= go
+# goreleaser is pinned so every release is built the same way.
+GORELEASER_VERSION := v2.18.3
+# version/VERSION is the single source of truth: embedded in the binary
+# (--version) and checked against the release tag.
+TOOL_VERSION = $(shell cat version/VERSION)
 
 .DEFAULT_GOAL := help
 
@@ -22,16 +37,60 @@ build: utilities
 test:
 	go test -v -race -cover ./...
 
-lint:
-	golangci-lint run ./...
+# Install any missing developer tools. Tools already present are left alone.
+deps: $(GOLANGCI_LINT)
+
+$(GO_TOOLS_DIR)/golangci-lint:
+	@echo "Installing golangci-lint into $(GO_TOOLS_DIR)..."
+	GOBIN=$(GO_TOOLS_DIR) go install $(GOLANGCI_LINT_PACKAGE)
+
+lint: deps
+	$(GOLANGCI_LINT) run ./...
 
 clean: examples-clean utilities-clean
 	go clean ./...
-	rm -rf coverage.out coverage.html
+	rm -rf coverage.out coverage.html dist
 
 coverage:
 	go test -coverprofile=coverage.out ./...
 	go tool cover -html=coverage.out -o coverage.html
+
+# === Release ===
+
+# Installs goreleaser if it is missing. go is a base toolchain that needs a
+# system-level choice (go.dev), so it is checked, not installed.
+prereqs:
+	@command -v $(GOCMD) >/dev/null || { echo "$(GOCMD) is required and not installed"; exit 1; }
+	@command -v goreleaser >/dev/null || { \
+		echo $(GOCMD) install github.com/goreleaser/goreleaser/v2@$(GORELEASER_VERSION); \
+		$(GOCMD) install github.com/goreleaser/goreleaser/v2@$(GORELEASER_VERSION) || exit 1; \
+		gobin=$$($(GOCMD) env GOBIN); gobin=$${gobin:-$$($(GOCMD) env GOPATH)/bin}; \
+		command -v goreleaser >/dev/null || { echo "goreleaser installed to $$gobin, which is not on PATH"; exit 1; }; \
+	}
+
+# Everything a release would publish, built into dist/ from the working tree
+# (.goreleaser.yaml). A snapshot takes no version from git, so version/VERSION
+# is passed in.
+snapshot: prereqs
+	TOOL_VERSION=$(TOOL_VERSION) goreleaser release --snapshot --clean
+
+deb: snapshot
+	ls -l dist/*.deb
+
+# Only from a clean checkout whose HEAD carries the vX.Y.Z tag matching
+# version/VERSION, which is what --version reports. The token publishes the
+# release and pushes the formula to gherlein/homebrew-tap. It comes from
+# GITHUB_TOKEN if set, else from gh auth token, so a logged-in gh is all a
+# release needs; HOMEBREW_TAP_TOKEN overrides it for the tap push only. The
+# recipe is silent (@) so the token never reaches make's output.
+release: prereqs
+	@git tag --points-at HEAD | grep -qx "v$(TOOL_VERSION)" || { \
+		echo "HEAD must be tagged v$(TOOL_VERSION) (version/VERSION)"; exit 1; \
+	}
+	@token="$${GITHUB_TOKEN:-$$(gh auth token)}"; \
+	test -n "$$token" || { echo 'no GitHub token: run gh auth login, or set GITHUB_TOKEN'; exit 1; }; \
+	echo goreleaser release --clean; \
+	GITHUB_TOKEN="$$token" HOMEBREW_TAP_TOKEN="$${HOMEBREW_TAP_TOKEN:-$$token}" goreleaser release --clean
 
 # === Examples ===
 
@@ -105,9 +164,16 @@ help:
 	@echo "  all           Run lint, test, and build"
 	@echo "  build         Build the module and utilities into bin/"
 	@echo "  test          Run all tests"
-	@echo "  lint          Run linter"
+	@echo "  lint          Run linter (installs golangci-lint if missing)"
+	@echo "  deps          Install missing developer tools (golangci-lint)"
 	@echo "  clean         Clean all build artifacts"
 	@echo "  coverage      Generate coverage report"
+	@echo ""
+	@echo "Release targets:"
+	@echo "  prereqs       Install goreleaser if missing"
+	@echo "  snapshot      Build every release artifact into dist/, publish nothing"
+	@echo "  deb           Build the .deb packages into dist/ (via snapshot)"
+	@echo "  release       Publish vX.Y.Z (HEAD must carry the tag matching version/VERSION)"
 	@echo ""
 	@echo "Example targets:"
 	@echo "  examples        Build all examples to bin/"

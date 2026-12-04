@@ -12,6 +12,7 @@ import (
 	gofi "github.com/gherlein/gofi/src"
 	"github.com/gherlein/gofi/utilities/internal/config"
 	"github.com/gherlein/gofi/utilities/internal/conn"
+	"github.com/gherlein/gofi/version"
 )
 
 // globals holds every persistent flag, shared by every command (C-GLOBAL-009).
@@ -68,7 +69,14 @@ reproducible from a file rather than from click history in the UniFi app.`,
 		// invocation just shows help, same as cobra's default for a
 		// non-runnable multi-command root.
 		RunE: showHelp,
+
+		// Cobra answers --version before any PersistentPreRunE, so a broken
+		// config or unreachable controller cannot block it (C-GLOBAL-013).
+		Version: version.Version,
 	}
+	// Bare X.Y.Z, matching the release tag without its "v", so scripts and the
+	// Homebrew formula test can compare it directly.
+	root.SetVersionTemplate("{{.Version}}\n")
 
 	// Cobra's own parse failures (unknown flag, malformed value) are plain
 	// errors; without this they would exit 1 instead of the required 2

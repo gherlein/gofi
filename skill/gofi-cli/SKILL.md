@@ -88,6 +88,7 @@ a `*_command`. Never put a secret value in `config.toml` or in a flag.
 | `-S, --site <name>` | target's site, else `default` | UniFi site name (not the display name) |
 | `--secure` | off | Enforce TLS verification. Local mode only; exit 2 in connector mode |
 | `--output text\|json` | `text`, or config `output` | Any other value exits 2 |
+| `-v, --version` | — | Print the version as bare `X.Y.Z` and exit 0; needs no config |
 
 | Env var | Effect |
 |---|---|
@@ -426,15 +427,17 @@ credentials, or a controller:
 nothing else -- to stdout. Nothing is written to disk. Use this for a one-off
 read into context, or to pipe the content somewhere yourself.
 
-**`gofi install-skill`** writes it to
-`$XDG_DATA_HOME/skills/gofi-cli/` (default `~/.local/share/skills/gofi-cli/`),
-for agents that read a skills store from disk. Never prompts.
+**`gofi install-skill`** writes it to `<store>/gofi-cli/`, for agents that read
+a skills store from disk. The store is `$SM_DEFAULT_STORE_DIR` when set (a
+leading `~/` expands to `$HOME`; empty or relative is an error, never a
+fallback), else `$XDG_DATA_HOME/skills`, else `~/.local/share/skills`. Never
+prompts.
 
 | Exit | `install-skill` | `print-skill` |
 |---|---|---|
 | `0` | Installed, replaced, or already identical (prints `nothing changed`) | `SKILL.md` written to stdout |
 | `3` | A different copy is installed; left alone. Re-run with `-f`/`--force` to replace it | (never) |
-| `1` | The store isn't writable, or neither `XDG_DATA_HOME` nor `HOME` is usable | the embedded skill couldn't be read (should not happen) |
+| `1` | The store isn't writable, `SM_DEFAULT_STORE_DIR` is empty or relative, or neither `XDG_DATA_HOME` nor `HOME` is usable | the embedded skill couldn't be read (should not happen) |
 
 Before using `install-skill --force`, check whether the installed copy was
 edited by hand on purpose. Agents that read only their own skills directory

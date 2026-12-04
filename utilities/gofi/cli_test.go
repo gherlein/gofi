@@ -12,7 +12,29 @@ import (
 
 	"github.com/gherlein/gofi/skill"
 	"github.com/gherlein/gofi/utilities/internal/ips"
+	"github.com/gherlein/gofi/version"
 )
+
+// C-GLOBAL-013: --version prints exactly the embedded X.Y.Z, and a malformed
+// config cannot block it.
+func TestVersion_printsBareVersionDespiteBrokenConfig(t *testing.T) {
+	configPath := filepath.Join(t.TempDir(), "config.toml")
+	if err := os.WriteFile(configPath, []byte("this is [not toml"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("GOFI_CONFIG", configPath)
+
+	var out bytes.Buffer
+	root := newRootCommand()
+	root.SetOut(&out)
+	root.SetArgs([]string{"--version"})
+	if err := root.Execute(); err != nil {
+		t.Fatalf("--version: %v", err)
+	}
+	if got, want := out.String(), version.Version+"\n"; got != want {
+		t.Errorf("--version printed %q, want %q", got, want)
+	}
+}
 
 func TestConfigInit_writesStarterFile(t *testing.T) {
 	dir := t.TempDir()

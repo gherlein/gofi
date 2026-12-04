@@ -81,6 +81,11 @@ divergence, and it is deliberate.
 - **C-GLOBAL-012** [Target] — Exit codes are fixed: `0` success, `1` error
   (connectivity, unexpected response), `2` usage error (bad invocation), `3` refused
   by a guard (well-formed request, wrong state).
+- **C-GLOBAL-013** [Shipped] — `gofi --version` (and `-v`) prints exactly the
+  release version, `X.Y.Z` with no `v` prefix, followed by a newline, and exits 0.
+  The version comes from `version/VERSION`, embedded in the binary, so every build
+  (release, `make build`, or `go install …@vX.Y.Z`) reports the same value. It
+  loads no config and opens no connection.
 
 ### Invariants
 
@@ -384,8 +389,8 @@ the controller.
 
 New; no predecessor tool. `gofi` carries the agent skill that teaches its use,
 installs it with `gofi install-skill`, and prints it with `gofi print-skill`, per
-the Skill Self-Installation Specification v0.4 (the `sm` project's
-`SKILL-INSTALL-SPEC.md`) and the Skills Directory Specification it builds on. Acts
+the Skill Self-Installation Specification v0.6 (the `sm` project's
+`SKILL-INSTALL-SPEC.md`) and the Skills Directory Specification v0.3 it builds on. Acts
 on the local machine, never the controller.
 
 `install-skill` and `print-skill` are the two top-level verbs outside the
@@ -402,8 +407,15 @@ without being told how.
   specification: `SKILL.md` frontmatter `name` equals `gofi-cli`, `description` is
   one short line, and the body references nothing outside the skill directory (no
   repository paths such as `docs/`, `REQUIREMENTS.md`, or `src/`).
-- **C-SKILL-003** [Shipped] — The store is `$XDG_DATA_HOME/skills/`, falling back to
-  `$HOME/.local/share/skills/` when `XDG_DATA_HOME` is unset, empty, or relative.
+- **C-SKILL-003** [Shipped] — The store is resolved in this order:
+  1. `$SM_DEFAULT_STORE_DIR`, when that variable is set. A leading `~/` (or exactly
+     `~`) becomes `$HOME`; nothing else is expanded. Set but empty, or relative
+     after expansion, is a failure (exit 1) whose stderr message names
+     `SM_DEFAULT_STORE_DIR`; nothing is written and there is no fallback to the
+     locations below.
+  2. `$XDG_DATA_HOME/skills/`, when `XDG_DATA_HOME` is set, non-empty, and absolute.
+  3. `$HOME/.local/share/skills/`.
+
   The store is created if missing. Only `<store>/gofi-cli` is ever written; no
   index, lock, or manifest file.
 - **C-SKILL-004** [Shipped] — `install-skill` loads no config file, resolves no
@@ -446,6 +458,12 @@ without being told how.
   modifies nothing. [Shipped]
 - **B-SKILL-004** — Given a malformed `config.toml` and no credentials, when
   `gofi install-skill` runs, then it succeeds. [Shipped]
+- **B-SKILL-007** — Given `SM_DEFAULT_STORE_DIR=~/team-skills` and any
+  `XDG_DATA_HOME`, when `gofi install-skill` runs, then it writes
+  `$HOME/team-skills/gofi-cli` and nothing under `XDG_DATA_HOME`. [Shipped]
+- **B-SKILL-008** — Given `SM_DEFAULT_STORE_DIR` set to the empty string or to a
+  relative path, when `gofi install-skill` runs, then it exits 1, stderr names
+  `SM_DEFAULT_STORE_DIR`, and no store is created anywhere. [Shipped]
 
 ### `print-skill`
 
