@@ -430,14 +430,17 @@ read into context, or to pipe the content somewhere yourself.
 **`gofi install-skill`** writes it to `<store>/gofi-cli/`, for agents that read
 a skills store from disk. The store is `$SM_DEFAULT_STORE_DIR` when set (a
 leading `~/` expands to `$HOME`; empty or relative is an error, never a
-fallback), else `$XDG_DATA_HOME/skills`, else `~/.local/share/skills`. Never
-prompts.
+fallback), else `~/skills`. `--dir DIR` installs into `DIR` instead, for one
+run (`~` expands; a relative path is taken from the current directory; an empty
+value is a usage error, exit `2`). `sm` reads such a folder only once its config
+lists it. Never prompts.
 
 | Exit | `install-skill` | `print-skill` |
 |---|---|---|
 | `0` | Installed, replaced, or already identical (prints `nothing changed`) | `SKILL.md` written to stdout |
 | `3` | A different copy is installed; left alone. Re-run with `-f`/`--force` to replace it | (never) |
-| `1` | The store isn't writable, `SM_DEFAULT_STORE_DIR` is empty or relative, or neither `XDG_DATA_HOME` nor `HOME` is usable | the embedded skill couldn't be read (should not happen) |
+| `2` | Usage error, including an empty `--dir` | (never) |
+| `1` | The store isn't writable, `SM_DEFAULT_STORE_DIR` is empty or relative, or `HOME` is unusable | the embedded skill couldn't be read (should not happen) |
 
 Before using `install-skill --force`, check whether the installed copy was
 edited by hand on purpose. Agents that read only their own skills directory

@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+### Changed
+- `gofi install-skill` follows the Skill Self-Installation Specification v0.7 and the
+  Skills Directory Specification v0.4: the default store is now `~/skills` (was
+  `$XDG_DATA_HOME/skills`, usually `~/.local/share/skills`, which `sm` still reads).
+  `SM_DEFAULT_STORE_DIR` still takes precedence.
+
+### Added
+- `gofi install-skill --dir DIR` installs the skill into `DIR` for one run, ahead of
+  `SM_DEFAULT_STORE_DIR`. `~` expands, a relative path is taken from the current
+  directory, and an empty value is a usage error (exit 2).
+
 ## [0.3.0] - 2026-12-04
 
 ### Added

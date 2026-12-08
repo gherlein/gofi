@@ -363,7 +363,7 @@ func TestInstallSkill_ignoresBrokenConfig(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("GOFI_CONFIG", cfg)
-	t.Setenv("XDG_DATA_HOME", filepath.Join(dir, "data"))
+	isolateSkillStore(t, dir)
 	t.Setenv("UNIFI_API_KEY", "")
 
 	var out bytes.Buffer
@@ -376,8 +376,85 @@ func TestInstallSkill_ignoresBrokenConfig(t *testing.T) {
 	if !strings.Contains(out.String(), "installed skill gofi-cli") {
 		t.Errorf("stdout = %q, want an installed confirmation", out.String())
 	}
-	if _, err := os.Stat(filepath.Join(dir, "data", "skills", "gofi-cli", "SKILL.md")); err != nil {
+	if _, err := os.Stat(filepath.Join(dir, "skills", "gofi-cli", "SKILL.md")); err != nil {
 		t.Errorf("skill not installed: %v", err)
+	}
+}
+
+// isolateSkillStore points HOME and XDG_DATA_HOME into dir and unsets
+// SM_DEFAULT_STORE_DIR, so the default store is dir/skills and a developer's
+// real store is never touched.
+func isolateSkillStore(t *testing.T, dir string) {
+	t.Helper()
+	t.Setenv("HOME", dir)
+	t.Setenv("XDG_DATA_HOME", filepath.Join(dir, "data"))
+	t.Setenv("SM_DEFAULT_STORE_DIR", "")
+	if err := os.Unsetenv("SM_DEFAULT_STORE_DIR"); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// B-SKILL-009: with no --dir and no SM_DEFAULT_STORE_DIR the skill goes to
+// ~/skills, never to the legacy $XDG_DATA_HOME/skills.
+func TestInstallSkill_defaultStoreIsHomeSkills(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("GOFI_CONFIG", filepath.Join(dir, "none.toml"))
+	isolateSkillStore(t, dir)
+
+	root := newRootCommand()
+	root.SetOut(&bytes.Buffer{})
+	root.SetArgs([]string{"install-skill"})
+	if err := root.Execute(); err != nil {
+		t.Fatalf("install-skill: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "skills", "gofi-cli", "SKILL.md")); err != nil {
+		t.Errorf("skill not in ~/skills: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "data", "skills")); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("install-skill wrote to the legacy $XDG_DATA_HOME/skills")
+	}
+}
+
+// B-SKILL-010, C-SKILL-011: --dir beats SM_DEFAULT_STORE_DIR, expands ~, takes
+// a relative path from the cwd, and an empty value is a usage error.
+func TestInstallSkill_dir(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("GOFI_CONFIG", filepath.Join(dir, "none.toml"))
+	isolateSkillStore(t, dir)
+	envStore := filepath.Join(dir, "env-store")
+	t.Setenv("SM_DEFAULT_STORE_DIR", envStore)
+
+	run := func(args ...string) error {
+		root := newRootCommand()
+		root.SetOut(&bytes.Buffer{})
+		root.SetErr(&bytes.Buffer{})
+		root.SetArgs(append([]string{"install-skill"}, args...))
+		return root.Execute()
+	}
+
+	if err := run("--dir", "~/tilde"); err != nil {
+		t.Fatalf("--dir ~/tilde: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "tilde", "gofi-cli", "SKILL.md")); err != nil {
+		t.Errorf("--dir ~/tilde did not install under $HOME/tilde: %v", err)
+	}
+
+	t.Chdir(dir)
+	if err := run("--dir", "rel"); err != nil {
+		t.Fatalf("--dir rel: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "rel", "gofi-cli", "SKILL.md")); err != nil {
+		t.Errorf("--dir rel did not install under the cwd: %v", err)
+	}
+
+	if err := run("--dir", ""); codeFor(err) != exitUsage {
+		t.Errorf("--dir \"\": err=%v (exit %d), want exit %d", err, codeFor(err), exitUsage)
+	}
+	if _, err := os.Stat(envStore); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("--dir must win over SM_DEFAULT_STORE_DIR, but %s was created", envStore)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "skills")); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("--dir must win over the default store, but ~/skills was created")
 	}
 }
 
@@ -386,7 +463,7 @@ func TestInstallSkill_ignoresBrokenConfig(t *testing.T) {
 func TestInstallSkill_exitCodes(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("GOFI_CONFIG", filepath.Join(dir, "none.toml"))
-	t.Setenv("XDG_DATA_HOME", dir)
+	isolateSkillStore(t, dir)
 
 	run := func(args ...string) (string, error) {
 		var out bytes.Buffer
@@ -442,7 +519,7 @@ func TestPrintSkill_writesExactEmbeddedBytes(t *testing.T) {
 func TestPrintSkill_touchesNoFilesystem(t *testing.T) {
 	dir := t.TempDir()
 	dataHome := filepath.Join(dir, "data")
-	t.Setenv("XDG_DATA_HOME", dataHome)
+	isolateSkillStore(t, dir)
 	t.Setenv("GOFI_CONFIG", filepath.Join(dir, "none.toml"))
 
 	var out bytes.Buffer
@@ -452,8 +529,10 @@ func TestPrintSkill_touchesNoFilesystem(t *testing.T) {
 	if err := root.Execute(); err != nil {
 		t.Fatalf("print-skill: %v", err)
 	}
-	if _, err := os.Stat(dataHome); !errors.Is(err, os.ErrNotExist) {
-		t.Errorf("print-skill created %s; it must never touch the store", dataHome)
+	for _, store := range []string{dataHome, filepath.Join(dir, "skills")} {
+		if _, err := os.Stat(store); !errors.Is(err, os.ErrNotExist) {
+			t.Errorf("print-skill created %s; it must never touch the store", store)
+		}
 	}
 }
 

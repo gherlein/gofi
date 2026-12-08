@@ -45,7 +45,7 @@ func assertNoLeftovers(t *testing.T, store string) {
 }
 
 // C-SKILL-003: SM_DEFAULT_STORE_DIR wins when set, with no fallback when it is
-// invalid; otherwise XDG_DATA_HOME, then HOME.
+// invalid; otherwise $HOME/skills, never the legacy XDG_DATA_HOME location.
 func TestStorePath(t *testing.T) {
 	cases := []struct {
 		name          string
@@ -55,10 +55,10 @@ func TestStorePath(t *testing.T) {
 		want          string
 		wantErrorText string
 	}{
-		{name: "xdg set", xdg: "/data", home: "/home/u", want: "/data/skills"},
-		{name: "xdg unset", home: "/home/u", want: "/home/u/.local/share/skills"},
-		{name: "xdg relative", xdg: "rel/data", home: "/home/u", want: "/home/u/.local/share/skills"},
-		{name: "nothing usable", wantErrorText: "XDG_DATA_HOME and HOME"},
+		{name: "xdg set is ignored", xdg: "/data", home: "/home/u", want: "/home/u/skills"},
+		{name: "xdg unset", home: "/home/u", want: "/home/u/skills"},
+		{name: "home relative", home: "rel/home", wantErrorText: "HOME"},
+		{name: "nothing usable", wantErrorText: "HOME"},
 		{name: "store dir absolute", storeDirSet: true, storeDir: "/team/skills", xdg: "/data", home: "/home/u", want: "/team/skills"},
 		{name: "store dir tilde slash", storeDirSet: true, storeDir: "~/team", xdg: "/data", home: "/home/u", want: "/home/u/team"},
 		{name: "store dir bare tilde", storeDirSet: true, storeDir: "~", xdg: "/data", home: "/home/u", want: "/home/u"},
@@ -94,6 +94,34 @@ func TestStorePath(t *testing.T) {
 				t.Errorf("StorePath() = %q, want %q", got, tc.want)
 			}
 		})
+	}
+}
+
+// C-SKILL-011: --dir expands a leading ~ and resolves a relative path against
+// the current directory; an empty value is rejected.
+func TestDirPath(t *testing.T) {
+	t.Setenv("HOME", "/home/u")
+	cwd := t.TempDir()
+	t.Chdir(cwd)
+	cases := []struct{ in, want, wantErrorText string }{
+		{in: "/abs/store", want: "/abs/store"},
+		{in: "~", want: "/home/u"},
+		{in: "~/team", want: "/home/u/team"},
+		{in: "rel", want: filepath.Join(cwd, "rel")},
+		{in: "~other/x", want: filepath.Join(cwd, "~other/x")},
+		{in: "", wantErrorText: "--dir"},
+	}
+	for _, tc := range cases {
+		got, err := DirPath(tc.in)
+		if tc.wantErrorText != "" {
+			if err == nil || !strings.Contains(err.Error(), tc.wantErrorText) {
+				t.Errorf("DirPath(%q) = %q, %v; want an error naming %q", tc.in, got, err, tc.wantErrorText)
+			}
+			continue
+		}
+		if err != nil || got != tc.want {
+			t.Errorf("DirPath(%q) = %q, %v; want %q", tc.in, got, err, tc.want)
+		}
 	}
 }
 

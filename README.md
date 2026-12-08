@@ -139,8 +139,8 @@ one runs with `type -a gofi`.
 ## Step 3 — Install the agent skill (optional)
 
 `gofi` carries a skill that teaches an AI coding agent to drive it safely. One command
-installs it into the shared skills store, `~/.local/share/skills/gofi-cli/` (or
-`$XDG_DATA_HOME/skills/`, or `$SM_DEFAULT_STORE_DIR` when that is set):
+installs it into the shared skills store, `~/skills/gofi-cli/` (or
+`$SM_DEFAULT_STORE_DIR` when that is set; `--dir DIR` installs into `DIR` instead):
 
 ```bash
 gofi install-skill   # -f/--force replaces a copy you've edited

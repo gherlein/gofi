@@ -1,5 +1,5 @@
 // Package installskill writes gofi's embedded agent skill into the user's
-// skills store, per the Skill Self-Installation Specification v0.6 (the SKILL
+// skills store, per the Skill Self-Installation Specification v0.7 (the SKILL
 // area of REQUIREMENTS.md). It touches only the local filesystem.
 package installskill
 
@@ -37,25 +37,39 @@ const (
 )
 
 // storeDirVariable names the environment variable that overrides the default
-// skills store (Skills Directory Specification v0.3).
+// skills store (Skills Directory Specification v0.4).
 const storeDirVariable = "SM_DEFAULT_STORE_DIR"
 
 // StorePath resolves the skills store (C-SKILL-003): $SM_DEFAULT_STORE_DIR when
-// set, else $XDG_DATA_HOME/skills, else $HOME/.local/share/skills. An invalid
-// SM_DEFAULT_STORE_DIR is an error, never a fallback, so a mistyped override
-// cannot silently install into a store the user did not choose.
+// set, else $HOME/skills. An invalid SM_DEFAULT_STORE_DIR is an error, never a
+// fallback, so a mistyped override cannot silently install into a store the
+// user did not choose. The legacy $XDG_DATA_HOME/skills is never chosen here.
 func StorePath() (string, error) {
 	if storeDir, set := os.LookupEnv(storeDirVariable); set {
 		return explicitStorePath(storeDir)
 	}
-	if base := os.Getenv("XDG_DATA_HOME"); base != "" && filepath.IsAbs(base) {
-		return filepath.Join(base, "skills"), nil
-	}
 	home := os.Getenv("HOME")
 	if home == "" || !filepath.IsAbs(home) {
-		return "", errors.New("cannot resolve the skills store: XDG_DATA_HOME and HOME are both unset or relative")
+		return "", errors.New("cannot resolve the skills store: HOME is unset or relative")
 	}
-	return filepath.Join(home, ".local", "share", "skills"), nil
+	return filepath.Join(home, "skills"), nil
+}
+
+// DirPath resolves an install-skill --dir value (C-SKILL-011): a leading "~/"
+// or a bare "~" becomes $HOME, and a relative path is taken from the current
+// directory. The caller rejects an empty value as a usage error before calling.
+func DirPath(dir string) (string, error) {
+	if dir == "" {
+		return "", errors.New("--dir must not be empty")
+	}
+	if dir == "~" || strings.HasPrefix(dir, "~/") {
+		home := os.Getenv("HOME")
+		if home == "" || !filepath.IsAbs(home) {
+			return "", fmt.Errorf("--dir %q starts with ~ but HOME is unset or relative", dir)
+		}
+		dir = home + strings.TrimPrefix(dir, "~")
+	}
+	return filepath.Abs(dir)
 }
 
 // explicitStorePath validates an SM_DEFAULT_STORE_DIR value. Only a leading

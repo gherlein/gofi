@@ -11,18 +11,24 @@ import (
 )
 
 func newInstallSkillCommand() *cobra.Command {
-	var force bool
+	var (
+		force bool
+		dir   string
+	)
 	cmd := &cobra.Command{
-		Use:   "install-skill",
+		Use:   "install-skill [--dir DIR] [-f|--force]",
 		Short: "Install the agent skill that teaches gofi into the skills store",
 		Long: `Install the agent skill that teaches an AI agent to use gofi.
 
 The skill is embedded in this binary and written to <store>/` + skill.Name + `, per the
 Skill Self-Installation Specification. The store is $SM_DEFAULT_STORE_DIR when set
 (a leading ~/ expands to $HOME; empty or relative is an error, with no fallback),
-else $XDG_DATA_HOME/skills, else ~/.local/share/skills. Nothing else in the store
-is touched. Agents that read only their own
-skills directory see it after a mirror step such as ` + "`sm sync`" + `.
+else ~/skills. Nothing else in the store is touched. Agents that read only their
+own skills directory see it after a mirror step such as ` + "`sm sync`" + `.
+
+--dir DIR installs into DIR instead, for this run only (~ expands to $HOME; a
+relative DIR is taken from the current directory; an empty DIR is a usage error).
+DIR is not the store: sm reads it only once a config lists it in "sources".
 
 Needs no config file, credentials, or controller.
 
@@ -43,7 +49,20 @@ Exit codes:
 		PersistentPreRunE: func(*cobra.Command, []string) error { return nil },
 
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			store, err := installskill.StorePath()
+			var (
+				store string
+				err   error
+			)
+			if cmd.Flags().Changed("dir") {
+				// An empty --dir (usually an unset shell variable) must never
+				// quietly mean "the default store".
+				if dir == "" {
+					return fmt.Errorf("%w: --dir must not be empty", errUsage)
+				}
+				store, err = installskill.DirPath(dir)
+			} else {
+				store, err = installskill.StorePath()
+			}
 			if err != nil {
 				return err
 			}
@@ -66,5 +85,6 @@ Exit codes:
 		},
 	}
 	cmd.Flags().BoolVarP(&force, "force", "f", false, "replace an existing, different copy")
+	cmd.Flags().StringVar(&dir, "dir", "", "install into `DIR` instead of the store (not read by sm until a config lists it)")
 	return cmd
 }
